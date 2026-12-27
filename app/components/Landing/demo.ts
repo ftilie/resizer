@@ -13,11 +13,7 @@ export interface Sample {
 interface Credit {
   author: string;
   page: string;
-  license: string;
-  licensePage: string;
 }
-
-const UNSPLASH = { license: "Unsplash License", licensePage: "https://unsplash.com/license" };
 
 /**
  * Images to try the editor with. The first one shows until another is pointed at:
@@ -39,7 +35,7 @@ export const SAMPLES: readonly Sample[] = [
     width: 2400,
     height: 1600,
     alt: "A person walking along a bright yellow wall",
-    credit: { author: "Rodion Kutsaev", page: "https://unsplash.com/photos/IJ25m7fXqtk", ...UNSPLASH },
+    credit: { author: "Rodion Kutsaev", page: "https://unsplash.com/photos/IJ25m7fXqtk" },
   },
   {
     name: "Canoe",
@@ -48,7 +44,7 @@ export const SAMPLES: readonly Sample[] = [
     width: 2400,
     height: 1596,
     alt: "Two people in a canoe on a green lake",
-    credit: { author: "Matthew Clark", page: "https://unsplash.com/photos/_IMinUHfUs0", ...UNSPLASH },
+    credit: { author: "Matthew Clark", page: "https://unsplash.com/photos/_IMinUHfUs0" },
   },
   {
     name: "Lighthouse",
@@ -57,7 +53,7 @@ export const SAMPLES: readonly Sample[] = [
     width: 1600,
     height: 2391,
     alt: "A lighthouse at dusk",
-    credit: { author: "Joshua Hibbert", page: "https://unsplash.com/photos/Pn6iimgM-wo", ...UNSPLASH },
+    credit: { author: "Joshua Hibbert", page: "https://unsplash.com/photos/Pn6iimgM-wo" },
   },
   {
     name: "Puppy",
@@ -69,8 +65,6 @@ export const SAMPLES: readonly Sample[] = [
     credit: {
       author: "Brooke Cagle",
       page: "https://commons.wikimedia.org/wiki/File:Brooke_Cagle_2017_(Unsplash).jpg",
-      license: "CC0",
-      licensePage: "https://creativecommons.org/publicdomain/zero/1.0/",
     },
   },
 ];

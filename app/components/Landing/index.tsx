@@ -2,7 +2,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import LockIcon from "@mui/icons-material/LockOutlined";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { SAMPLES } from "./demo";
 import { Examples } from "./Examples";
 
@@ -49,12 +49,12 @@ export function LandingSections() {
 
       <footer className="mx-auto max-w-6xl px-4 pt-4 pb-8 sm:px-6">
         <Text as="p" type="supporting" color="secondary">
-          Sample photos, resized:{" "}
-          {SAMPLES.map(({ name, credit }) => credit && (
-            <span key={name} className="mr-3 inline-block">
-              <Link type="inherit" color="inherit" hasUnderline href={credit.page}>{name}</Link> by {credit.author} (
-              <Link type="inherit" color="inherit" hasUnderline href={credit.licensePage}>{credit.license}</Link>)
-            </span>
+          Sample photos:{" "}
+          {SAMPLES.filter(({ credit }) => credit).map(({ name, credit }, index) => (
+            <Fragment key={name}>
+              {index > 0 && ", "}
+              <Link type="inherit" color="inherit" hasUnderline href={credit?.page}>{name}</Link> by {credit?.author}
+            </Fragment>
           ))}
         </Text>
       </footer>
