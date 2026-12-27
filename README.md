@@ -62,6 +62,13 @@ public/caire/     Worker and compiled WebAssembly
 wasm/             Go wrapper around caire
 ```
 
+## Deployment
+
+The app deploys to [Vercel](https://vercel.com) as a single Next.js project, with
+no environment variables. `wasm/` is not a service: its compiled output is
+already in `public/caire`, so Vercel doesn't need Go. After changing `wasm/`, run
+`npm run build:wasm` and commit the result before deploying.
+
 ## UI conventions
 
 - [MUI](https://mui.com) provides the controls and feedback.
