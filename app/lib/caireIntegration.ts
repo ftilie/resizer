@@ -6,10 +6,11 @@ export interface CarveOptions {
   blurRadius: number;
   /** Edges weaker than this count as background. */
   sobelThreshold: number;
-  protectFaces: boolean;
+  /** Keeps people, animals and objects in shape, cropping what can't be removed around them. */
+  protectSubjects: boolean;
 }
 
-export const DEFAULT_CARVE_OPTIONS: CarveOptions = { blurRadius: 4, sobelThreshold: 2, protectFaces: true };
+export const DEFAULT_CARVE_OPTIONS: CarveOptions = { blurRadius: 4, sobelThreshold: 2, protectSubjects: true };
 
 type WorkerMessage =
   | { type: "progress"; value: number }
@@ -69,7 +70,7 @@ export function findSeams(
 }
 
 function readableError(message: string): string {
-  return message.includes("face deformation")
-    ? "This size is too small to keep the faces intact. Pick a larger size or turn off face protection."
+  return message.includes("no space around")
+    ? "There isn't enough empty space around the person to extend. Try removing space, or another size or fit."
     : `Content-aware resizing failed: ${message}`;
 }

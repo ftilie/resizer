@@ -32,9 +32,9 @@ func carveJS(_ js.Value, args []js.Value) (result any) {
 
 	options, onProgress := args[5], args[6]
 	opts := Options{
-		BlurRadius:     options.Get("blurRadius").Int(),
-		SobelThreshold: options.Get("sobelThreshold").Int(),
-		ProtectFaces:   options.Get("protectFaces").Bool(),
+		BlurRadius:      options.Get("blurRadius").Int(),
+		SobelThreshold:  options.Get("sobelThreshold").Int(),
+		ProtectSubjects: options.Get("protectSubjects").Bool(),
 	}
 
 	out, err := carve(img, args[3].Int(), args[4].Int(), opts, func(done, total int) {

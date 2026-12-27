@@ -1,6 +1,7 @@
 import pica from "pica";
 import { blurPixels } from "./blur";
 import { containSize, type Size } from "./geometry";
+import { encodeWebp } from "./webp";
 
 export type OutputFormat = "image/jpeg" | "image/png" | "image/webp";
 
@@ -129,13 +130,14 @@ export function canvasFromPixels(pixels: ImageData): HTMLCanvasElement {
   return canvas;
 }
 
-export async function encodeImage(image: HTMLCanvasElement, options: OutputOptions): Promise<Blob> {
+export async function encodeImage(image: HTMLCanvasElement, options: OutputOptions, signal: AbortSignal): Promise<Blob> {
   const { format, quality, background } = options;
   // JPG has no transparency, and browsers would fill it with black.
   const canvas = format === "image/jpeg" ? placeCentered(image, image, background) : image;
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, quality / 100));
   if (!blob) throw new Error("Your browser couldn't create the file. Try a smaller size.");
   // Browsers fall back to PNG without an error when they can't write a format.
+  if (blob.type !== format && format === "image/webp") return encodeWebp(readPixels(canvas), quality, signal);
   if (blob.type !== format) throw new Error(`Your browser can't save ${FORMATS[format].label} files. Pick another format.`);
   return blob;
 }

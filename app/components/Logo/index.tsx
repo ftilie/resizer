@@ -8,7 +8,7 @@ export function Logo() {
       </svg>
       {/* One label, so screen readers don't read the two colors as two words. */}
       <span role="img" aria-label="Resizer">
-        Resiz<span className="text-brand-bright">er</span>
+        <span className="text-brand-bright">Re</span>sizer
       </span>
     </span>
   );

@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Size } from "../../lib/geometry";
 import type { SourceImage } from "../../lib/settings";
 import type { useResizer } from "../../lib/useResizer";
+import { Glow } from "../Glow";
 import { OptionGroup } from "../OptionGroup";
 
 const VIEWS = { result: "Result", original: "Original" };
@@ -25,7 +26,11 @@ export function PreviewCanvas({ source, size, resizer, className = "" }: Preview
   const isBusy = resizer.isUpdating;
 
   return (
-    <section aria-label="Preview" className={`relative flex flex-col gap-2 bg-body p-3 wide:gap-3 wide:p-6 ${className}`}>
+    <section aria-label="Preview" className={`relative isolate flex flex-col overflow-hidden gap-2 bg-body p-3 wide:gap-3 wide:p-6 ${className}`}>
+      {url && (
+        // Faint, so that it doesn't change how the colors of the image look.
+        <Glow src={url} className="-z-10 opacity-20" />
+      )}
       {isBusy && (
         <LinearProgress
           aria-label="Resizing"

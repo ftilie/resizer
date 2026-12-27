@@ -101,18 +101,19 @@ export function useResizer(source: SourceImage, settings: ResizeSettings, output
 
   useEffect(() => {
     if (!result) return;
-    let isStale = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const timer = setTimeout(async () => {
       try {
-        const blob = await encodeImage(result.image, output);
-        if (!isStale) setEncoded({ result, output, blob, url: URL.createObjectURL(blob) });
+        const blob = await encodeImage(result.image, output, signal);
+        if (!signal.aborted) setEncoded({ result, output, blob, url: URL.createObjectURL(blob) });
       } catch (error) {
-        if (!isStale) setFailure({ cause: output, message: messageOf(error) });
+        if (!signal.aborted) setFailure({ cause: output, message: messageOf(error) });
       }
     }, ENCODE_DELAY);
     return () => {
-      isStale = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [result, output]);
 

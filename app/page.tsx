@@ -1,10 +1,13 @@
 import { LandingSections } from "./components/Landing";
+import { FeaturedSampleProvider } from "./components/Landing/FeaturedSample";
 import { Resizer } from "./components/Resizer";
 
 export default function Home() {
   return (
-    <Resizer>
-      <LandingSections />
-    </Resizer>
+    <FeaturedSampleProvider>
+      <Resizer>
+        <LandingSections />
+      </Resizer>
+    </FeaturedSampleProvider>
   );
 }

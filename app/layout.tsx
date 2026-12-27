@@ -16,7 +16,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" data-theme="dark">
+    // Safari shows the html background when the page is pulled past its edges, so
+    // the theme has to start here.
+    <html lang="en" data-theme="dark" data-astryx-theme="brand" className="bg-ink">
       {/* Browser extensions such as ColorZilla add attributes to body before React loads. */}
       <body suppressHydrationWarning>
         <AppRouterCacheProvider options={{ enableCssLayer: true }}>

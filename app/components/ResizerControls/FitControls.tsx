@@ -20,7 +20,7 @@ const BACKDROPS: Record<Backdrop, string> = { blur: "Blurred image", color: "Col
 const CARVE_METHODS: Record<CarveMethod, string> = { remove: "Remove space", add: "Add space" };
 
 const CARVE_METHOD_HELP: Record<CarveMethod, string> = {
-  remove: "Takes out the calm areas and keeps the subjects.",
+  remove: "Takes out the calm areas, then crops if that's not enough.",
   add: "Extends the calm areas. Large additions can look smeared.",
 };
 
@@ -59,8 +59,8 @@ export function FitControls({ source, settings, onChange }: FitControlsProps) {
             <Typography variant="body2" color="textSecondary">{CARVE_METHOD_HELP[method]}</Typography>
           </div>
           <FormControlLabel
-            control={<Switch checked={carve.protectFaces} onChange={(_, protectFaces) => updateCarve({ protectFaces })} />}
-            label="Protect faces (slower)"
+            control={<Switch checked={carve.protectSubjects} onChange={(_, protectSubjects) => updateCarve({ protectSubjects })} />}
+            label="Protect subjects"
           />
           <LabeledSlider
             label="Detail margin"

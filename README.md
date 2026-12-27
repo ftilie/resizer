@@ -7,7 +7,7 @@ resizing to remove the parts that matter least. Images are never uploaded.
 
 - Preset aspect ratios or custom dimensions
 - Three ways to fit: crop, show all over a blurred copy or a color, or content-aware
-- Content-aware resizing by [caire](https://github.com/esimov/caire), with face protection. It can remove space or add it
+- Content-aware resizing by [caire](https://github.com/esimov/caire), with subject protection. It can remove space or add it
 - JPG, PNG and WebP output with adjustable quality
 - Live preview and file size
 - Layouts for phones, tablets and desktops, with sharing on phones
@@ -39,6 +39,14 @@ There is no backend. Cropping and padding use the canvas API. Content-aware
 resizing runs caire, a Go library, compiled to WebAssembly in a web worker. The
 compiled files are committed, so you only need Go to change the wrapper.
 
+Safari can't write WebP files, so there the app uses Google's encoder
+([jSquash](https://github.com/jamsinclair/jSquash)), which downloads only when needed.
+
+caire can't tell a plain suit from a plain wall, so on its own it squashes people.
+`wasm/subject.go` first looks for faces and for things that differ from the edges
+of the image. Seams then go around them, and when no space is left the rest is
+cropped. This is a guess from colors, so a subject that blends in can be missed.
+
 To enlarge an image, caire inserts seams instead of removing them. The app picks
 this when the new size is larger than the original, and you can switch it.
 
@@ -58,6 +66,7 @@ app/
 │   ├── imageProcessor.ts    Scaling, cropping, padding and encoding
 │   ├── caireIntegration.ts  Client for the caire worker
 │   ├── warp.ts              Applies seams to the full-size image
+│   ├── webp.ts              WebP encoder for browsers without one
 │   └── useResizer.ts        Keeps the preview in sync with the settings
 └── theme.ts      Maps Astryx tokens to the MUI theme
 public/caire/     Worker and compiled WebAssembly
@@ -79,6 +88,17 @@ already in `public/caire`, so Vercel doesn't need Go. After changing `wasm/`, ru
 - The editor uses the `stacked` and `wide` Tailwind variants from `app/globals.css`, not `lg`.
 - Colors, fonts and radii come from Astryx tokens. `app/theme.ts` passes them to MUI, so don't hardcode them.
 - Tailwind is for layout.
+
+## Photo credits
+
+The photos in `public/demo` are not covered by this project's license.
+
+- Yellow wall: [Rodion Kutsaev](https://unsplash.com/photos/IJ25m7fXqtk), Unsplash License
+- Canoe: [Matthew Clark](https://unsplash.com/photos/_IMinUHfUs0), Unsplash License
+- Lighthouse: [Joshua Hibbert](https://unsplash.com/photos/Pn6iimgM-wo), Unsplash License
+- Puppy: [Brooke Cagle](https://commons.wikimedia.org/wiki/File:Brooke_Cagle_2017_(Unsplash).jpg), CC0
+
+The night balloon illustration was drawn for this project.
 
 ## License
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,8 +128,66 @@ func TestCarveRejectsBadSizes(t *testing.T) {
 	}
 }
 
+// portrait has a plain, dark figure that is cut off at the bottom. Without
+// protection it looks as empty as the wall behind it.
+func portrait(w, h int) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			c := color.NRGBA{200, 200, 190, 255}
+			if x >= w/3 && x < 2*w/3 && y >= h/3 {
+				c = color.NRGBA{20, 20, 60, 255}
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	return img
+}
+
+func TestProtectedSubjectKeepsItsShape(t *testing.T) {
+	src := portrait(120, 150)
+	opts := testOpts
+	opts.ProtectSubjects = true
+	dark := func(img *image.NRGBA, x, y int) bool { return img.NRGBAAt(x, y).R < 100 }
+
+	// Narrower: there is enough wall to remove.
+	out := mustCarve(t, src, 70, 150, opts)
+	width := 0
+	for x := range 70 {
+		if dark(out, x, 140) {
+			width++
+		}
+	}
+	if width != 40 {
+		t.Errorf("figure is %d wide, want 40", width)
+	}
+
+	// Lower than the figure: its top has to stay and its bottom is cut off.
+	m, err := carve(src, 120, 60, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := m.line(60)
+	for i := 1; i < len(line); i++ {
+		if line[i-1] >= 50 && line[i] != line[i-1]+1 {
+			t.Fatalf("figure is squashed at %v", line[i])
+		}
+	}
+	if !slices.Contains(line, 50) || slices.Contains(line, 149) {
+		t.Errorf("kept %v to %v, want the top of the figure", line[0], line[len(line)-1])
+	}
+}
+
+func TestPlainImageHasNoSubject(t *testing.T) {
+	for _, weight := range findSubject(image.NewNRGBA(image.Rect(0, 0, 90, 60))) {
+		if weight != 0 {
+			t.Fatal("found a subject in an empty image")
+		}
+	}
+}
+
 // pigo ships a portrait with its source, so no photo has to live in this repo.
-func TestFaceProtection(t *testing.T) {
+func TestFindsFace(t *testing.T) {
 	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/esimov/pigo").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -142,14 +201,7 @@ func TestFaceProtection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	img := toNRGBA(src)
-	w, h := img.Bounds().Dx()-20, img.Bounds().Dy()
-
-	opts := testOpts
-	plain := mustCarve(t, img, w, h, opts)
-	opts.ProtectFaces = true
-	protected := mustCarve(t, img, w, h, opts)
-	if bytes.Equal(plain.Pix, protected.Pix) {
-		t.Error("face protection did not change which seams were removed")
+	if !slices.Contains(findSubject(toNRGBA(src)), faceWeight) {
+		t.Error("no face found")
 	}
 }
