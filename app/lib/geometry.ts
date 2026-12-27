@@ -77,3 +77,62 @@ export function containSize(source: Size, target: Size): Size {
     height: Math.min(target.height, atLeastOne(source.height * scale)),
   };
 }
+
+/** Whether content-aware resizing takes away seams or inserts new ones. */
+export type CarveMethod = "remove" | "add";
+
+/** The user's choice, or else adding space when a side has to grow. */
+export function carveMethod(chosen: CarveMethod | null, source: Size, target: Size): CarveMethod {
+  return chosen ?? (target.width > source.width || target.height > source.height ? "add" : "remove");
+}
+
+/** Beyond this growth, there is more invented space than image. */
+const MAX_GROWTH = 2;
+
+export interface CarvePlan {
+  /** Size the source is scaled to before seams are removed or added. */
+  scaled: Size;
+  /** Size after carving. */
+  target: Size;
+  /** Pixels visited; carving time is proportional to it. */
+  cost: number;
+  isDraft: boolean;
+}
+
+/** About two seconds of carving on a laptop. Used until the real speed is known. */
+export const DRAFT_COST = 15_000_000;
+
+function plan(source: Size, target: Size, method: CarveMethod, isDraft: boolean): CarvePlan {
+  const scaled = method === "add" ? containSize(source, target) : coverSize(source, target);
+  const seams = Math.abs(scaled.width - target.width) + Math.abs(scaled.height - target.height);
+  const meanArea = (scaled.width * scaled.height + target.width * target.height) / 2;
+  return { scaled, target, cost: meanArea * seams, isDraft };
+}
+
+export function planFull(source: Size, target: Size, method: CarveMethod): CarvePlan {
+  return plan(source, target, method, false);
+}
+
+export function carveError({ scaled, target }: CarvePlan): string | null {
+  if (sizeError(scaled)) {
+    return "This shape is too far from the original to remove space. Try adding space, or another size or fit.";
+  }
+  if (target.width > scaled.width * MAX_GROWTH || target.height > scaled.height * MAX_GROWTH) {
+    return "This shape needs more new space than the image has. Try removing space, or another size or fit.";
+  }
+  return null;
+}
+
+/** The full plan if it fits the budget, otherwise a smaller one that does. */
+export function planDraft(source: Size, target: Size, method: CarveMethod, budget = DRAFT_COST): CarvePlan {
+  const full = planFull(source, target, method);
+  if (full.cost <= budget) return full;
+  // Cost is area times seams, so it grows with the cube of the scale.
+  const scale = Math.cbrt(budget / full.cost);
+  return plan(
+    source,
+    { width: atLeastOne(target.width * scale), height: atLeastOne(target.height * scale) },
+    method,
+    true,
+  );
+}

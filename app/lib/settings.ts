@@ -1,6 +1,7 @@
-import { clampToLimits, type AspectId, type Size } from "./geometry";
+import { DEFAULT_CARVE_OPTIONS, type CarveOptions } from "./caireIntegration";
+import { clampToLimits, type AspectId, type CarveMethod, type Size } from "./geometry";
 
-export type FitMode = "crop" | "pad";
+export type FitMode = "crop" | "pad" | "carve";
 export type Backdrop = "blur" | "color";
 
 export interface ResizeSettings {
@@ -13,6 +14,9 @@ export interface ResizeSettings {
   blur: number;
   /** Hex color for padding, also used behind transparency in JPG files. */
   background: string;
+  /** Null picks the method from the size. */
+  carveMethod: CarveMethod | null;
+  carve: CarveOptions;
 }
 
 export interface SourceImage {
@@ -29,5 +33,7 @@ export function initialSettings(source: Size): ResizeSettings {
     backdrop: "blur",
     blur: 40,
     background: "#ffffff",
+    carveMethod: null,
+    carve: DEFAULT_CARVE_OPTIONS,
   };
 }

@@ -22,7 +22,7 @@ export function PreviewCanvas({ source, size, resizer, className = "" }: Preview
   const isOriginal = view === "original";
   const shown = isOriginal ? source.bitmap : size;
   const url = isOriginal ? source.url : resizer.previewUrl;
-  const isBusy = resizer.isUpdating;
+  const isBusy = resizer.isUpdating || resizer.isRenderingFull;
 
   return (
     <section aria-label="Preview" className={`relative flex flex-col gap-2 bg-body p-3 wide:gap-3 wide:p-6 ${className}`}>
@@ -30,12 +30,15 @@ export function PreviewCanvas({ source, size, resizer, className = "" }: Preview
         <LinearProgress
           aria-label="Resizing"
           className="!absolute inset-x-0 top-0"
+          variant={resizer.progress === null ? "indeterminate" : "determinate"}
+          value={(resizer.progress ?? 0) * 100}
         />
       )}
       <div className="flex items-center justify-between gap-3">
         <OptionGroup label="Preview image" options={VIEWS} value={view} onChange={setView} isFullWidth={false} />
         <Typography variant="body2" color="textSecondary" sx={{ textAlign: "end" }}>
           {shown.width} × {shown.height} px
+          {!isOriginal && resizer.isDraft && <span className="block text-xs">Low-resolution preview</span>}
         </Typography>
       </div>
       {resizer.error && <Alert severity="error">{resizer.error}</Alert>}

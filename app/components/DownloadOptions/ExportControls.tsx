@@ -9,12 +9,13 @@ interface ExportControlsProps {
   onFormatChange: (format: OutputFormat) => void;
   quality: number;
   onQualityChange: (quality: number) => void;
+  isDisabled: boolean;
 }
 
-export function ExportControls({ format, onFormatChange, quality, onQualityChange }: ExportControlsProps) {
+export function ExportControls({ format, onFormatChange, quality, onQualityChange, isDisabled }: ExportControlsProps) {
   return (
     <>
-      <OptionGroup label="File format" options={FORMAT_LABELS} value={format} onChange={onFormatChange} />
+      <OptionGroup label="File format" options={FORMAT_LABELS} value={format} onChange={onFormatChange} isDisabled={isDisabled} />
       {format !== "image/png" && (
         <LabeledSlider
           label="Quality"
@@ -24,6 +25,7 @@ export function ExportControls({ format, onFormatChange, quality, onQualityChang
           unit="%"
           value={quality}
           onChange={onQualityChange}
+          isDisabled={isDisabled}
         />
       )}
     </>

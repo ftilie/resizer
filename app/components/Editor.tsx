@@ -46,9 +46,10 @@ export function Editor({ source, onUnsavedChange }: EditorProps) {
     };
   }
 
-  function download() {
-    if (!resizer.file) return;
-    saveFile(resizer.file, fileName);
+  async function download() {
+    const file = resizer.file ?? (await resizer.renderFull());
+    if (!file) return;
+    saveFile(file, fileName);
     onUnsavedChange(false);
   }
 
@@ -58,7 +59,7 @@ export function Editor({ source, onUnsavedChange }: EditorProps) {
 
   const panels: { id: PanelId; title: string; content: ReactNode }[] = [
     { id: "size", title: "Size", content: <SizeControls source={source.bitmap} settings={settings} onChange={editing(setSettings)} /> },
-    { id: "fit", title: "Fit", content: <FitControls settings={settings} onChange={editing(setSettings)} /> },
+    { id: "fit", title: "Fit", content: <FitControls source={source.bitmap} settings={settings} onChange={editing(setSettings)} /> },
     {
       id: "export",
       title: "Export",
@@ -68,6 +69,7 @@ export function Editor({ source, onUnsavedChange }: EditorProps) {
           onFormatChange={editing(setFormat)}
           quality={quality}
           onQualityChange={editing(setQuality)}
+          isDisabled={resizer.isRenderingFull}
         />
       ),
     },

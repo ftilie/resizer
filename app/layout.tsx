@@ -4,8 +4,8 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Resizer: image resizing",
-  description: "Resize, crop or pad images in your browser. Your images are never uploaded.",
+  title: "Resizer: content-aware image resizing",
+  description: "Resize, crop, pad or content-aware resize images in your browser. Your images are never uploaded.",
 };
 
 export const viewport: Viewport = {

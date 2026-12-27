@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_PIXELS, MAX_SIDE, aspectRatio, clampToLimits, containSize, coverSize, largestWithin, sizeError, withSide,
+  carveError, carveMethod, DRAFT_COST, MAX_PIXELS, MAX_SIDE, aspectRatio, clampToLimits, containSize, coverSize,
+  largestWithin, planDraft, planFull, sizeError, withSide,
 } from "./geometry";
 
 const photo = { width: 4000, height: 3000 };
@@ -51,5 +52,36 @@ describe("fitting", () => {
         expect(size.width === w || size.height === h).toBe(true);
       }
     }
+  });
+});
+
+describe("carve plans", () => {
+  it("drafts expensive carves and keeps their shape", () => {
+    const target = { width: 1080, height: 1080 };
+    const draft = planDraft(photo, target, "remove");
+    expect(draft.isDraft).toBe(true);
+    expect(draft.target.width).toBe(draft.target.height);
+    expect(draft.cost).toBeLessThan(DRAFT_COST * 1.1);
+    expect(planFull(photo, target, "remove").cost).toBeGreaterThan(DRAFT_COST);
+  });
+  it("does cheap carves at full size", () => {
+    expect(planDraft(photo, { width: 200, height: 200 }, "remove").isDraft).toBe(false);
+    expect(planDraft(photo, { width: 2000, height: 1500 }, "remove").cost).toBe(0);
+  });
+  it("adds space by default only when a side has to grow", () => {
+    expect(carveMethod(null, photo, { width: 5000, height: 3000 })).toBe("add");
+    expect(carveMethod(null, photo, { width: 3000, height: 3000 })).toBe("remove");
+    expect(carveMethod("remove", photo, { width: 5000, height: 3000 })).toBe("remove");
+  });
+  it("keeps the source size when only one side grows", () => {
+    const plan = planFull(photo, { width: 5000, height: 3000 }, "add");
+    expect(plan.scaled).toEqual(photo);
+    expect(plan.cost).toBeGreaterThan(0);
+    expect(planDraft(photo, plan.target, "add").isDraft).toBe(true);
+  });
+  it("rejects shapes that carving can't reach", () => {
+    expect(carveError(planFull(photo, { width: 5000, height: 3000 }, "add"))).toBeNull();
+    expect(carveError(planFull(photo, { width: 6000, height: 1000 }, "add"))).not.toBeNull();
+    expect(carveError(planFull(photo, { width: 100, height: 8000 }, "remove"))).not.toBeNull();
   });
 });

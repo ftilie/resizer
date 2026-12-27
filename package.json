@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "next typegen && tsc --noEmit"
+    "test:wasm": "cd wasm && go test ./...",
+    "typecheck": "next typegen && tsc --noEmit",
+    "build:wasm": "scripts/build-wasm.sh"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.36",
