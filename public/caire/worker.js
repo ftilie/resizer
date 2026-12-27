@@ -21,7 +21,7 @@ self.onmessage = async ({ data }) => {
       (done, total) => self.postMessage({ type: "progress", value: done / total }),
     );
     if (result.error) throw new Error(result.error);
-    self.postMessage({ type: "done", ...result, elapsed: performance.now() - started }, [result.pixels.buffer]);
+    self.postMessage({ type: "done", ...result, elapsed: performance.now() - started }, [result.map.buffer]);
   } catch (error) {
     self.postMessage({ type: "error", message: error.message });
   }

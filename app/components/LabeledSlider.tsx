@@ -11,10 +11,9 @@ interface LabeledSliderProps {
   value: number;
   /** Called when the thumb is released, since each change re-renders the image. */
   onChange: (value: number) => void;
-  isDisabled?: boolean;
 }
 
-export function LabeledSlider({ label, help, min = 0, max, unit = "", value, onChange, isDisabled }: LabeledSliderProps) {
+export function LabeledSlider({ label, help, min = 0, max, unit = "", value, onChange }: LabeledSliderProps) {
   const [draft, setDraft] = useState<number | null>(null);
   const shown = draft ?? value;
 
@@ -37,7 +36,6 @@ export function LabeledSlider({ label, help, min = 0, max, unit = "", value, onC
             setDraft(null);
             onChange(next as number);
           }}
-          disabled={isDisabled}
         />
       </div>
       {help && <Typography variant="caption" color="textSecondary" component="p">{help}</Typography>}

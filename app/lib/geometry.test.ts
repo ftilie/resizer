@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  carveError, carveMethod, DRAFT_COST, MAX_PIXELS, MAX_SIDE, aspectRatio, clampToLimits, containSize, coverSize,
-  largestWithin, planDraft, planFull, sizeError, withSide,
+  CARVE_BUDGET, carveError, carveMethod, MAX_PIXELS, MAX_SIDE, aspectRatio, clampToLimits, containSize, coverSize,
+  largestWithin, planCarve, sizeError, withSide,
+  type CarveStep,
 } from "./geometry";
 
 const photo = { width: 4000, height: 3000 };
@@ -56,17 +57,30 @@ describe("fitting", () => {
 });
 
 describe("carve plans", () => {
-  it("drafts expensive carves and keeps their shape", () => {
-    const target = { width: 1080, height: 1080 };
-    const draft = planDraft(photo, target, "remove");
-    expect(draft.isDraft).toBe(true);
-    expect(draft.target.width).toBe(draft.target.height);
-    expect(draft.cost).toBeLessThan(DRAFT_COST * 1.1);
-    expect(planFull(photo, target, "remove").cost).toBeGreaterThan(DRAFT_COST);
+  const seams = ({ scaled, target }: CarveStep) =>
+    [target.width - scaled.width, target.height - scaled.height];
+
+  it("finds seams on a small copy when carving is slow", () => {
+    const plan = planCarve(photo, { width: 1080, height: 1080 }, "remove");
+    expect(plan.scaled).toEqual({ width: 1440, height: 1080 });
+    expect(plan.small.scaled.width).toBeLessThan(600);
+    expect(plan.cost).toBeLessThan(CARVE_BUDGET * 1.1);
   });
-  it("does cheap carves at full size", () => {
-    expect(planDraft(photo, { width: 200, height: 200 }, "remove").isDraft).toBe(false);
-    expect(planDraft(photo, { width: 2000, height: 1500 }, "remove").cost).toBe(0);
+  it("carves at full size when that is fast", () => {
+    const { small, scaled, target } = planCarve(photo, { width: 200, height: 200 }, "remove");
+    expect(small).toEqual({ scaled, target });
+    expect(planCarve(photo, { width: 2000, height: 1500 }, "remove").cost).toBe(0);
+  });
+  it("always changes the same single side, in the same direction", () => {
+    for (const method of ["remove", "add"] as const) {
+      for (let w = 1; w < 4500; w += 173) {
+        for (let h = 1; h < 4500; h += 211) {
+          const plan = planCarve(photo, { width: w, height: h }, method);
+          expect(seams(plan.small).map(Math.sign)).toEqual(seams(plan).map(Math.sign));
+          expect(Math.min(...Object.values(plan.small.target))).toBeGreaterThan(0);
+        }
+      }
+    }
   });
   it("adds space by default only when a side has to grow", () => {
     expect(carveMethod(null, photo, { width: 5000, height: 3000 })).toBe("add");
@@ -74,14 +88,13 @@ describe("carve plans", () => {
     expect(carveMethod("remove", photo, { width: 5000, height: 3000 })).toBe("remove");
   });
   it("keeps the source size when only one side grows", () => {
-    const plan = planFull(photo, { width: 5000, height: 3000 }, "add");
+    const plan = planCarve(photo, { width: 5000, height: 3000 }, "add");
     expect(plan.scaled).toEqual(photo);
     expect(plan.cost).toBeGreaterThan(0);
-    expect(planDraft(photo, plan.target, "add").isDraft).toBe(true);
   });
   it("rejects shapes that carving can't reach", () => {
-    expect(carveError(planFull(photo, { width: 5000, height: 3000 }, "add"))).toBeNull();
-    expect(carveError(planFull(photo, { width: 6000, height: 1000 }, "add"))).not.toBeNull();
-    expect(carveError(planFull(photo, { width: 100, height: 8000 }, "remove"))).not.toBeNull();
+    expect(carveError(planCarve(photo, { width: 5000, height: 3000 }, "add"))).toBeNull();
+    expect(carveError(planCarve(photo, { width: 6000, height: 1000 }, "add"))).not.toBeNull();
+    expect(carveError(planCarve(photo, { width: 100, height: 8000 }, "remove"))).not.toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"syscall/js"
+	"unsafe"
 )
 
 // main registers caireCarve and keeps the instance alive for the worker.
@@ -15,7 +16,7 @@ func main() {
 }
 
 // carveJS is caireCarve(pixels, srcW, srcH, width, height, options, onProgress).
-// It returns {pixels, width, height} or {error}.
+// It returns {map, length} or {error}.
 func carveJS(_ js.Value, args []js.Value) (result any) {
 	// A panic would end the Go program and leave the page waiting forever.
 	defer func() {
@@ -43,7 +44,8 @@ func carveJS(_ js.Value, args []js.Value) (result any) {
 		return map[string]any{"error": err.Error()}
 	}
 
-	pixels := js.Global().Get("Uint8ClampedArray").New(len(out.Pix))
-	js.CopyBytesToJS(pixels, out.Pix)
-	return map[string]any{"pixels": pixels, "width": out.Rect.Dx(), "height": out.Rect.Dy()}
+	bytes := unsafe.Slice((*byte)(unsafe.Pointer(&out.from[0])), len(out.from)*4)
+	seamMap := js.Global().Get("Float32Array").New(len(out.from))
+	js.CopyBytesToJS(js.Global().Get("Uint8Array").New(seamMap.Get("buffer")), bytes)
+	return map[string]any{"map": seamMap, "length": out.length}
 }

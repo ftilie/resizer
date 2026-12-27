@@ -4,7 +4,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import { useMemo, useState, type ReactNode } from "react";
-import { sizeError } from "../lib/geometry";
 import { outputName, saveFile, shareFile, type OutputFormat } from "../lib/imageProcessor";
 import { initialSettings, type SourceImage } from "../lib/settings";
 import { useResizer } from "../lib/useResizer";
@@ -46,9 +45,7 @@ export function Editor({ source, onUnsavedChange }: EditorProps) {
     };
   }
 
-  async function download() {
-    const file = resizer.file ?? (await resizer.renderFull());
-    if (!file) return;
+  function download(file: Blob) {
     saveFile(file, fileName);
     onUnsavedChange(false);
   }
@@ -69,7 +66,6 @@ export function Editor({ source, onUnsavedChange }: EditorProps) {
           onFormatChange={editing(setFormat)}
           quality={quality}
           onQualityChange={editing(setQuality)}
-          isDisabled={resizer.isRenderingFull}
         />
       ),
     },
@@ -108,12 +104,7 @@ export function Editor({ source, onUnsavedChange }: EditorProps) {
           </section>
         ))}
       </div>
-      <DownloadBar
-        resizer={resizer}
-        isDisabled={sizeError(settings.size) !== null}
-        onDownload={download}
-        onShare={share}
-      />
+      <DownloadBar file={resizer.file} onDownload={download} onShare={share} />
     </div>
   );
 }

@@ -31,6 +31,30 @@ func scene(w, h int) *image.NRGBA {
 	return img
 }
 
+// render applies a map to the image it was made from.
+func render(src *image.NRGBA, m *seamMap, w, h int) *image.NRGBA {
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			if h == src.Bounds().Dy() {
+				out.SetNRGBA(x, y, src.NRGBAAt(int(m.line(y)[x]+0.5), y))
+			} else {
+				out.SetNRGBA(x, y, src.NRGBAAt(x, int(m.line(x)[y]+0.5)))
+			}
+		}
+	}
+	return out
+}
+
+func mustCarve(t *testing.T, src *image.NRGBA, w, h int, opts Options) *image.NRGBA {
+	t.Helper()
+	m, err := carve(src, w, h, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return render(src, m, w, h)
+}
+
 func red(img *image.NRGBA) (n int) {
 	for i := 0; i < len(img.Pix); i += 4 {
 		if img.Pix[i] == 250 {
@@ -40,15 +64,27 @@ func red(img *image.NRGBA) (n int) {
 	return n
 }
 
-func TestCarveSizes(t *testing.T) {
-	for _, tc := range []struct{ w, h int }{{120, 100}, {160, 70}, {120, 70}, {160, 100}, {159, 100}, {220, 100}, {160, 140}, {200, 80}, {161, 100}} {
+func TestMapCoversTheSource(t *testing.T) {
+	for _, tc := range []struct{ w, h int }{{120, 100}, {160, 70}, {160, 100}, {159, 100}, {220, 100}, {160, 140}} {
 		var last, total int
-		out, err := carve(scene(160, 100), tc.w, tc.h, testOpts, func(d, n int) { last, total = d, n })
+		m, err := carve(scene(160, 100), tc.w, tc.h, testOpts, func(d, n int) { last, total = d, n })
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out.Bounds() != image.Rect(0, 0, tc.w, tc.h) {
-			t.Errorf("got %v, want %dx%d", out.Bounds(), tc.w, tc.h)
+		lines, length, limit := tc.h, tc.w, float32(159)
+		if tc.h != 100 {
+			lines, length, limit = tc.w, tc.h, 99
+		}
+		if m.length != length || len(m.from) != lines*length {
+			t.Fatalf("%v: map is %d of %d", tc, m.length, len(m.from))
+		}
+		for n := range lines {
+			line := m.line(n)
+			for i, from := range line {
+				if from < 0 || from > limit || (i > 0 && from < line[i-1]) {
+					t.Fatalf("%v: line %d jumps to %v at %d", tc, n, from, i)
+				}
+			}
 		}
 		if last != total {
 			t.Errorf("progress ended at %d of %d", last, total)
@@ -58,46 +94,36 @@ func TestCarveSizes(t *testing.T) {
 
 func TestCarveKeepsDetail(t *testing.T) {
 	src := scene(160, 100)
-	out, err := carve(src, 100, 100, testOpts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if red(out) != red(src) {
-		t.Errorf("detailed block lost pixels: %d, want %d", red(out), red(src))
-	}
-}
-
-func TestBatchingMatchesCaire(t *testing.T) {
-	batched, err := carve(scene(260, 80), 130, 80, testOpts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &caire.Processor{NewWidth: 130, BlurRadius: testOpts.BlurRadius, SobelThreshold: testOpts.SobelThreshold}
-	direct, err := p.Resize(scene(260, 80))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(batched.Pix, toNRGBA(direct).Pix) {
-		t.Error("batched carving differs from a single caire run")
-	}
-}
-
-func TestGrowingKeepsDetail(t *testing.T) {
-	src := scene(160, 100)
-	for _, size := range []image.Point{{230, 100}, {160, 145}} {
-		out, err := carve(src, size.X, size.Y, testOpts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if red(out) != red(src) {
+	for _, size := range []image.Point{{100, 100}, {160, 60}, {230, 100}, {160, 145}} {
+		if out := mustCarve(t, src, size.X, size.Y, testOpts); red(out) != red(src) {
 			t.Errorf("detailed block changed at %v: %d pixels, want %d", size, red(out), red(src))
 		}
 	}
 }
 
-func TestCarveRejectsEmptySize(t *testing.T) {
-	if _, err := carve(scene(50, 50), 0, 50, testOpts, nil); err == nil {
-		t.Error("expected an error")
+func TestMatchesCaire(t *testing.T) {
+	for _, size := range []image.Point{{130, 80}, {260, 50}} {
+		p := &caire.Processor{BlurRadius: testOpts.BlurRadius, SobelThreshold: testOpts.SobelThreshold}
+		if size.X != 260 {
+			p.NewWidth = size.X
+		} else {
+			p.NewHeight = size.Y
+		}
+		direct, err := p.Resize(scene(260, 80))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(mustCarve(t, scene(260, 80), size.X, size.Y, testOpts).Pix, toNRGBA(direct).Pix) {
+			t.Errorf("%v differs from caire's own resize", size)
+		}
+	}
+}
+
+func TestCarveRejectsBadSizes(t *testing.T) {
+	for _, size := range []image.Point{{0, 50}, {40, 40}} {
+		if _, err := carve(scene(50, 50), size.X, size.Y, testOpts, nil); err == nil {
+			t.Errorf("expected an error for %v", size)
+		}
 	}
 }
 
@@ -120,18 +146,9 @@ func TestFaceProtection(t *testing.T) {
 	w, h := img.Bounds().Dx()-20, img.Bounds().Dy()
 
 	opts := testOpts
-	plain, err := carve(img, w, h, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plain := mustCarve(t, img, w, h, opts)
 	opts.ProtectFaces = true
-	protected, err := carve(img, w, h, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if protected.Bounds().Dx() != w {
-		t.Errorf("got width %d, want %d", protected.Bounds().Dx(), w)
-	}
+	protected := mustCarve(t, img, w, h, opts)
 	if bytes.Equal(plain.Pix, protected.Pix) {
 		t.Error("face protection did not change which seams were removed")
 	}

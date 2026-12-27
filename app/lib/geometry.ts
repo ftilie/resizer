@@ -89,31 +89,48 @@ export function carveMethod(chosen: CarveMethod | null, source: Size, target: Si
 /** Beyond this growth, there is more invented space than image. */
 const MAX_GROWTH = 2;
 
-export interface CarvePlan {
-  /** Size the source is scaled to before seams are removed or added. */
+export interface CarveStep {
+  /** Size before seams are removed or added. */
   scaled: Size;
-  /** Size after carving. */
+  /** Size after. Only one side differs. */
   target: Size;
-  /** Pixels visited; carving time is proportional to it. */
+}
+
+export interface CarvePlan extends CarveStep {
+  /** The copy caire works on. The same as the full step when that is fast enough. */
+  small: CarveStep;
+  /** Pixels caire visits; its running time is proportional to it. */
   cost: number;
-  isDraft: boolean;
 }
 
 /** About two seconds of carving on a laptop. Used until the real speed is known. */
-export const DRAFT_COST = 15_000_000;
+export const CARVE_BUDGET = 15_000_000;
 
-function plan(source: Size, target: Size, method: CarveMethod, isDraft: boolean): CarvePlan {
-  const scaled = method === "add" ? containSize(source, target) : coverSize(source, target);
+function carveCost({ scaled, target }: CarveStep): number {
   const seams = Math.abs(scaled.width - target.width) + Math.abs(scaled.height - target.height);
-  const meanArea = (scaled.width * scaled.height + target.width * target.height) / 2;
-  return { scaled, target, cost: meanArea * seams, isDraft };
+  return ((scaled.width * scaled.height + target.width * target.height) / 2) * seams;
 }
 
-export function planFull(source: Size, target: Size, method: CarveMethod): CarvePlan {
-  return plan(source, target, method, false);
+/** Scales a step down, keeping at least one seam on the side that changes. */
+function shrinkStep({ scaled, target }: CarveStep, scale: number): CarveStep {
+  const small = { width: atLeastOne(scaled.width * scale), height: atLeastOne(scaled.height * scale) };
+  const side = scaled.width === target.width ? "height" : "width";
+  const change = target[side] - scaled[side];
+  const seams = atLeastOne(Math.abs(change) * scale);
+  if (change < 0) small[side] = Math.max(small[side], seams + 1);
+  return { scaled: small, target: { ...small, [side]: small[side] + Math.sign(change) * seams } };
 }
 
-export function carveError({ scaled, target }: CarvePlan): string | null {
+export function planCarve(source: Size, target: Size, method: CarveMethod, budget = CARVE_BUDGET): CarvePlan {
+  const full = { scaled: method === "add" ? containSize(source, target) : coverSize(source, target), target };
+  const fullCost = carveCost(full);
+  if (fullCost <= budget) return { ...full, small: full, cost: fullCost };
+  // Cost is area times seams, so it grows with the cube of the scale.
+  const small = shrinkStep(full, Math.cbrt(budget / fullCost));
+  return { ...full, small, cost: carveCost(small) };
+}
+
+export function carveError({ scaled, target }: CarveStep): string | null {
   if (sizeError(scaled)) {
     return "This shape is too far from the original to remove space. Try adding space, or another size or fit.";
   }
@@ -121,18 +138,4 @@ export function carveError({ scaled, target }: CarvePlan): string | null {
     return "This shape needs more new space than the image has. Try removing space, or another size or fit.";
   }
   return null;
-}
-
-/** The full plan if it fits the budget, otherwise a smaller one that does. */
-export function planDraft(source: Size, target: Size, method: CarveMethod, budget = DRAFT_COST): CarvePlan {
-  const full = planFull(source, target, method);
-  if (full.cost <= budget) return full;
-  // Cost is area times seams, so it grows with the cube of the scale.
-  const scale = Math.cbrt(budget / full.cost);
-  return plan(
-    source,
-    { width: atLeastOne(target.width * scale), height: atLeastOne(target.height * scale) },
-    method,
-    true,
-  );
 }

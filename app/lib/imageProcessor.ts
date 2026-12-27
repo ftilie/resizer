@@ -1,3 +1,4 @@
+import pica from "pica";
 import { blurPixels } from "./blur";
 import { containSize, type Size } from "./geometry";
 
@@ -36,26 +37,21 @@ export async function decodeImage(file: File): Promise<ImageBitmap> {
   }
 }
 
-/**
- * Scales the source, or a centered region of it, in halving steps. That avoids
- * aliasing on large reductions.
- */
-export function scaleImage(source: ImageBitmap, target: Size, region: Size = source): HTMLCanvasElement {
-  let current: ImageBitmap | HTMLCanvasElement = source;
-  let next = region;
-  do {
-    const { width, height } = next;
-    next = {
-      width: Math.max(target.width, Math.ceil(width / 2)),
-      height: Math.max(target.height, Math.ceil(height / 2)),
-    };
-    const { canvas, context } = createCanvas(next);
-    const left = (current.width - width) / 2;
-    const top = (current.height - height) / 2;
-    context.drawImage(current, left, top, width, height, 0, 0, next.width, next.height);
-    current = canvas;
-  } while (next.width > target.width || next.height > target.height);
-  return current as HTMLCanvasElement;
+let resizer: ReturnType<typeof pica> | null = null;
+
+/** Restores the crispness that averaging pixels takes away, without halos. */
+const SHARPEN = { unsharpAmount: 60, unsharpRadius: 0.6, unsharpThreshold: 1 };
+
+/** Scales with a Lanczos filter, which stays crisper than canvas scaling. */
+export async function scaleImage(source: ImageBitmap, target: Size): Promise<HTMLCanvasElement> {
+  const { canvas, context } = createCanvas(target);
+  if (source.width === target.width && source.height === target.height) {
+    context.drawImage(source, 0, 0);
+    return canvas;
+  }
+  resizer ??= pica();
+  const isSmaller = target.width < source.width;
+  return resizer.resize(source, canvas, { filter: "lanczos3", ...(isSmaller && SHARPEN) });
 }
 
 function placeCentered(image: HTMLCanvasElement, target: Size, background?: string): HTMLCanvasElement {
@@ -73,14 +69,24 @@ function placeCentered(image: HTMLCanvasElement, target: Size, background?: stri
 }
 
 /** Fills the frame and cuts off what does not fit. */
-export function cropToFrame(source: ImageBitmap, target: Size): HTMLCanvasElement {
+export async function cropToFrame(source: ImageBitmap, target: Size): Promise<HTMLCanvasElement> {
   const scale = Math.max(target.width / source.width, target.height / source.height);
-  return scaleImage(source, target, { width: target.width / scale, height: target.height / scale });
+  // Whole pixels only: a crop that starts between two pixels blurs them together.
+  const width = Math.max(1, Math.min(source.width, Math.round(target.width / scale)));
+  const height = Math.max(1, Math.min(source.height, Math.round(target.height / scale)));
+  const left = Math.floor((source.width - width) / 2);
+  const top = Math.floor((source.height - height) / 2);
+  const region = await createImageBitmap(source, left, top, width, height);
+  try {
+    return await scaleImage(region, target);
+  } finally {
+    region.close();
+  }
 }
 
 /** Shows the whole image and fills the rest with a color. */
-export function padToFrame(source: ImageBitmap, target: Size, background: string): HTMLCanvasElement {
-  return placeCentered(scaleImage(source, containSize(source, target)), target, background);
+export async function padToFrame(source: ImageBitmap, target: Size, background: string): Promise<HTMLCanvasElement> {
+  return placeCentered(await scaleImage(source, containSize(source, target)), target, background);
 }
 
 /** The blur hides detail, so the backdrop is made at this size and scaled up. */
@@ -90,20 +96,25 @@ const BACKDROP_SIDE = 320;
  * Shows the whole image over a zoomed-in, blurred copy of itself.
  * Strength runs from 1 to 100.
  */
-export function padWithBlur(source: ImageBitmap, target: Size, strength: number, background: string): HTMLCanvasElement {
+export async function padWithBlur(
+  source: ImageBitmap,
+  target: Size,
+  strength: number,
+  background: string,
+): Promise<HTMLCanvasElement> {
   const scale = Math.min(1, BACKDROP_SIDE / Math.max(target.width, target.height));
   const small = {
     width: Math.max(1, Math.round(target.width * scale)),
     height: Math.max(1, Math.round(target.height * scale)),
   };
   // The blur needs opaque pixels, so transparent images get the background color.
-  const pixels = readPixels(placeCentered(cropToFrame(source, small), small, background));
+  const pixels = readPixels(placeCentered(await cropToFrame(source, small), small, background));
   const radius = Math.max(1, Math.round((strength / 1000) * Math.max(small.width, small.height)));
   blurPixels(pixels.data, small.width, small.height, radius);
 
   const { canvas, context } = createCanvas(target);
   context.drawImage(canvasFromPixels(pixels), 0, 0, target.width, target.height);
-  const image = scaleImage(source, containSize(source, target));
+  const image = await scaleImage(source, containSize(source, target));
   context.drawImage(image, Math.round((target.width - image.width) / 2), Math.round((target.height - image.height) / 2));
   return canvas;
 }

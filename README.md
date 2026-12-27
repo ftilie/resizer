@@ -42,11 +42,12 @@ compiled files are committed, so you only need Go to change the wrapper.
 To enlarge an image, caire inserts seams instead of removing them. The app picks
 this when the new size is larger than the original, and you can switch it.
 
-Carving time grows with the image area times the number of seams. To
-keep it usable, the image is first scaled to cover the target size (or to fit
-inside it when adding space), so only the difference is carved. If that would still be slow, the preview uses a smaller
-version, and the full-size render runs when you download. It can take a minute
-or more for large images.
+Carving is slow: its time grows with the image area times the number of seams. The
+app scales the image to cover the target size (or to fit inside it when adding
+space), so that only the difference is carved. If that would still take more than
+about two seconds, caire picks the seams on a small copy, and the app applies them
+to the full-size pixels. The result stays sharp, and the preview is always the file
+you download.
 
 ```
 app/
@@ -56,6 +57,7 @@ app/
 │   ├── geometry.ts          Sizes, ratios and carving plans
 │   ├── imageProcessor.ts    Scaling, cropping, padding and encoding
 │   ├── caireIntegration.ts  Client for the caire worker
+│   ├── warp.ts              Applies seams to the full-size image
 │   └── useResizer.ts        Keeps the preview in sync with the settings
 └── theme.ts      Maps Astryx tokens to the MUI theme
 public/caire/     Worker and compiled WebAssembly

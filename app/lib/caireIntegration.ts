@@ -1,4 +1,5 @@
 import type { Size } from "./geometry";
+import type { SeamMap } from "./warp";
 
 export interface CarveOptions {
   /** Blurs the edge map, so that seams avoid the area around details. */
@@ -12,23 +13,25 @@ export const DEFAULT_CARVE_OPTIONS: CarveOptions = { blurRadius: 4, sobelThresho
 
 type WorkerMessage =
   | { type: "progress"; value: number }
-  | { type: "done"; pixels: Uint8ClampedArray<ArrayBuffer>; width: number; height: number; elapsed: number }
+  | { type: "done"; map: Float32Array; length: number; elapsed: number }
   | { type: "error"; message: string };
 
 let idleWorker: Worker | null = null;
 
 /**
- * Removes or adds seams until pixels is target-sized, using caire in a worker.
+ * Finds the seams to remove or add until pixels is target-sized, using caire in
+ * a worker. Only one side may change.
  * Aborting stops the work at once.
  */
-export function carveImage(
+export function findSeams(
   pixels: ImageData,
   target: Size,
   options: CarveOptions,
   { signal, onProgress }: { signal: AbortSignal; onProgress: (value: number) => void },
-): Promise<{ pixels: ImageData; elapsed: number }> {
+): Promise<{ seams: SeamMap; elapsed: number }> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
+    const sourceLength = pixels.height === target.height ? pixels.width : pixels.height;
     const worker = idleWorker ?? new Worker("/caire/worker.js");
     idleWorker = null;
 
@@ -48,7 +51,7 @@ export function carveImage(
       if (data.type === "progress") return onProgress(data.value);
       finish(data.type === "done");
       if (data.type === "done") {
-        resolve({ pixels: new ImageData(data.pixels, data.width, data.height), elapsed: data.elapsed });
+        resolve({ seams: { from: data.map, length: data.length, sourceLength }, elapsed: data.elapsed });
       } else {
         reject(new Error(readableError(data.message)));
       }
