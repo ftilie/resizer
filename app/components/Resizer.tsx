@@ -5,15 +5,16 @@ import { TopNav } from "@astryxdesign/core/TopNav";
 import AddPhotoIcon from "@mui/icons-material/AddPhotoAlternateOutlined";
 import Button from "@mui/material/Button";
 import Link from "next/link";
-import { useState, type MouseEvent } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { decodeImage } from "../lib/imageProcessor";
 import type { SourceImage } from "../lib/settings";
 import { DiscardDialog } from "./DiscardDialog";
 import { Editor } from "./Editor";
-import { ImageUploader } from "./ImageUploader";
+import { Hero } from "./Landing/Hero";
+import { Logo } from "./Logo";
 
 /** Shows the landing page until an image is chosen, then the editor. */
-export function Resizer() {
+export function Resizer({ children }: { children: ReactNode }) {
   const [source, setSource] = useState<SourceImage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -69,7 +70,7 @@ export function Resizer() {
           className="min-h-14 border-b border-border bg-ink pt-[env(safe-area-inset-top)] pr-[max(1rem,env(safe-area-inset-right))] pb-0 pl-[max(1rem,env(safe-area-inset-left))]"
           heading={
             <Link href="/" onClick={goHome} className="flex min-h-11 items-center">
-              Resizer
+              <Logo />
             </Link>
           }
           endContent={
@@ -88,9 +89,10 @@ export function Resizer() {
           <DiscardDialog isOpen={isConfirming} onKeep={() => setIsConfirming(false)} onDiscard={close} />
         </>
       ) : (
-        <div className="mx-auto max-w-2xl px-4 py-12">
-          <ImageUploader onSelect={(file) => open(() => file)} isLoading={isLoading} error={error} />
-        </div>
+        <>
+          <Hero onOpen={open} isLoading={isLoading} error={error} />
+          {children}
+        </>
       )}
     </AppShell>
   );

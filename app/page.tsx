@@ -1,5 +1,10 @@
+import { LandingSections } from "./components/Landing";
 import { Resizer } from "./components/Resizer";
 
 export default function Home() {
-  return <Resizer />;
+  return (
+    <Resizer>
+      <LandingSections />
+    </Resizer>
+  );
 }

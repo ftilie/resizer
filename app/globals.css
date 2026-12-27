@@ -5,16 +5,18 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
-@import "@astryxdesign/theme-neutral/theme.css";
+@import "./brand/brand.css";
 @import "@astryxdesign/core/tailwind-theme.css";
 @import "tailwindcss/utilities.css" layer(utilities);
 
-@theme {
-  --color-ink: #121214;
-  --color-brand: #e5232f;
-  --color-brand-bright: #ff4450;
-  --color-brand-deep: #b80f2a;
+/* Tailwind names for the brand tokens in brand/brandTheme.ts. */
+@theme reference inline {
+  --color-ink: var(--brand-ink);
+  --color-brand: var(--brand-red);
+  --color-brand-bright: var(--brand-red-bright);
+  --color-brand-deep: var(--brand-red-deep);
 }
 
+/* Side by side on large screens and on phones held sideways, else stacked. */
 @custom-variant wide (@media (width >= 64rem) or ((orientation: landscape) and (width >= 40rem)));
 @custom-variant stacked (@media not ((width >= 64rem) or ((orientation: landscape) and (width >= 40rem))));

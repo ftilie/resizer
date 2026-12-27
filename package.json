@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:wasm": "cd wasm && go test ./...",
     "typecheck": "next typegen && tsc --noEmit",
-    "build:wasm": "scripts/build-wasm.sh"
+    "build:wasm": "scripts/build-wasm.sh",
+    "build:theme": "astryx theme build app/brand/brandTheme.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.36",
