@@ -52,7 +52,7 @@ export function findSeams(
       if (data.type === "progress") return onProgress(data.value);
       finish(data.type === "done");
       if (data.type === "done") {
-        resolve({ seams: { from: data.map, length: data.length, sourceLength }, elapsed: data.elapsed });
+        resolve({ seams: { from: data.map, length: data.length, sourceLength, isEven: options.protectSubjects }, elapsed: data.elapsed });
       } else {
         reject(new Error(readableError(data.message)));
       }

@@ -54,4 +54,26 @@ describe("applySeams", () => {
     expect([0, 1, 3, 4].map((x) => pixel(out, x, 0)[0])).toEqual([0, 1, 2, 3]);
     expect(pixel(out, 2, 0)[3]).toBe(255);
   });
+
+  it.each(["width", "height"] as const)("keeps a star round when the %s is stretched", async (side) => {
+    const source = new ImageData(400, 400);
+    for (let i = 0; i < 400 * 400; i++) {
+      const isStar = Math.hypot((i % 400) - 200, Math.floor(i / 400) - 200) < 2.5;
+      source.data.set(isStar ? [255, 255, 255, 255] : [20, 30, 80, 255], i * 4);
+    }
+    const doubled = Array.from({ length: 800 }, (_, i) => Math.min(399, Math.max(0, (i + 0.5) / 2 - 0.5)));
+    const out = await applySeams(source, { width: 400, height: 400, [side]: 800 }, { ...map(400, doubled, 400), isEven: true }, signal);
+
+    const columns = new Set<number>();
+    const rows = new Set<number>();
+    for (let y = 0; y < out.height; y++) {
+      for (let x = 0; x < out.width; x++) {
+        if (pixel(out, x, y)[0] < 140) continue;
+        columns.add(x);
+        rows.add(y);
+      }
+    }
+    expect(columns.size).toBeGreaterThan(3);
+    expect(Math.abs(columns.size - rows.size)).toBeLessThanOrEqual(1);
+  });
 });

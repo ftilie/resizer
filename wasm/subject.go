@@ -17,6 +17,14 @@ const (
 	minFaceScore = 8
 	// minContrast is how far, in color steps, a subject has to be from its background.
 	minContrast = 36
+	// clearContrast is a distance that always counts, even if something else in the
+	// image stands out far more.
+	clearContrast = 70
+	// outline is the smallest step between neighbors that can be an outline.
+	outline = 7
+	// minBandShare is how much wider, as a share of the image, a background band
+	// is than the subject in it.
+	minBandShare = 0.1
 	// minSubjectShare is the share of the image below which marks are just noise.
 	minSubjectShare = 0.004
 	// maxSubjectShare is the share of the image beyond which nothing stands out.
@@ -38,12 +46,14 @@ func findSubject(img *image.NRGBA) []float32 {
 	for _, face := range findFaces(img) {
 		size := float64(face.Scale)
 		x, y := float64(face.Col), float64(face.Row)
-		fill(weights, w, h, x-0.6*size, y-0.8*size, x+0.6*size, y+0.75*size, bodyWeight)
+		fill(weights, w, h, x-0.5*size, y-0.8*size, x+0.5*size, y+0.75*size, bodyWeight)
 		fill(weights, w, h, x-0.4*size, y-0.4*size, x+0.4*size, y+0.5*size, faceWeight)
 		// The shoulders are a guess, only needed when clothes blend in.
 		body := image.Rect(int(x-1.5*size), int(y+0.75*size), int(x+1.5*size), h).Intersect(img.Bounds())
 		if share(weights, w, body) < minBodyShare {
 			fill(weights, w, h, x-1.5*size, y+0.75*size, x+1.5*size, float64(h), bodyWeight)
+		} else {
+			fillGaps(weights, w, body)
 		}
 	}
 	return weights
@@ -60,6 +70,22 @@ func share(weights []float32, w int, area image.Rectangle) float64 {
 		}
 	}
 	return float64(marked) / float64(max(1, area.Dx()*area.Dy()))
+}
+
+// fillGaps marks what lies between marks on the same row, such as a light shirt
+// in a dark jacket.
+func fillGaps(weights []float32, w int, area image.Rectangle) {
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		row := weights[y*w+area.Min.X : y*w+area.Max.X]
+		first := slices.IndexFunc(row, func(v float32) bool { return v > 0 })
+		last := len(row) - 1
+		for last > first && row[last] == 0 {
+			last--
+		}
+		for x := max(first, 0); x < last; x++ {
+			row[x] = max(row[x], bodyWeight)
+		}
+	}
 }
 
 func fill(weights []float32, w, h int, left, top, right, bottom float64, value float32) {
@@ -137,11 +163,12 @@ func mark(img *image.NRGBA, distance func(img *image.NRGBA, edge int) []float32)
 		score[i] = d[1]
 	}
 	score = boxBlur(score, w, h, 2)
+	outside := reachable(img)
 
-	limit := max(minContrast, otsu(score))
+	limit := min(max(minContrast, otsu(score)), clearContrast)
 	marks, count := make([]bool, len(score)), 0
 	for i, s := range score {
-		if s > limit {
+		if s > limit && !outside[i] {
 			marks[i] = true
 			count++
 		}
@@ -149,7 +176,80 @@ func mark(img *image.NRGBA, distance func(img *image.NRGBA, edge int) []float32)
 	if share := float64(count) / float64(len(score)); share < minSubjectShare || share > maxSubjectShare {
 		return nil
 	}
+	trimBands(marks, w)
 	return marks
+}
+
+// trimBands handles marks that run into a side of the image right next to a
+// subject, such as a glowing horizon behind a tower. Where a row suddenly gets
+// that much wider than the one above, only what continues from above stays marked.
+func trimBands(marks []bool, w int) {
+	for y := w; y < len(marks); y += w {
+		row, above := marks[y:y+w], marks[y-w:y]
+		for start := 0; start < w; start++ {
+			if !row[start] {
+				continue
+			}
+			end, held := start, 0
+			for ; end < w && row[end]; end++ {
+				if above[end] {
+					held++
+				}
+			}
+			atSide := start == 0 || end == w
+			if size := end - start; atSide && held > 0 && float64(size-held) > minBandShare*float64(w) {
+				for x := start; x < end; x++ {
+					row[x] = slices.Contains(above[max(0, x-1):min(w, x+2)], true)
+				}
+			}
+			start = end
+		}
+	}
+}
+
+// reachable tells which pixels connect to at least two edges without crossing an
+// outline. It rules out soft gradients such as a sky, which can end up far from
+// the color of the edges.
+func reachable(img *image.NRGBA) []bool {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	reached := make([]int, w*h)
+	for edge := range 4 {
+		seen, queue := make([]bool, w*h), []int{}
+		visit := func(i int) {
+			seen[i] = true
+			reached[i]++
+			queue = append(queue, i)
+		}
+		for i := range w * h {
+			if onEdge(edge, i%w, i/w, w, h) {
+				visit(i)
+			}
+		}
+		for len(queue) > 0 {
+			i := queue[0]
+			queue = queue[1:]
+			for _, step := range [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+				x, y := i%w+step[0], i/w+step[1]
+				if next := y*w + x; x >= 0 && x < w && y >= 0 && y < h && !seen[next] && apart(img, i, next) < outline {
+					visit(next)
+				}
+			}
+		}
+	}
+	out := make([]bool, w*h)
+	for i, n := range reached {
+		out[i] = n > 1
+	}
+	return out
+}
+
+// apart is how much the colors of two pixels differ.
+func apart(img *image.NRGBA, a, b int) (sum int) {
+	for c := range 3 {
+		d := int(img.Pix[a*4+c]) - int(img.Pix[b*4+c])
+		sum += max(d, -d)
+	}
+	return sum
 }
 
 func onEdge(edge, x, y, w, h int) bool {

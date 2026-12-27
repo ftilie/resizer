@@ -20,8 +20,8 @@ const BACKDROPS: Record<Backdrop, string> = { blur: "Blurred image", color: "Col
 const CARVE_METHODS: Record<CarveMethod, string> = { remove: "Remove space", add: "Add space" };
 
 const CARVE_METHOD_HELP: Record<CarveMethod, string> = {
-  remove: "Takes out the calm areas, then crops if that's not enough.",
-  add: "Extends the calm areas. Large additions can look smeared.",
+  remove: "Narrows the background, then crops if that's not enough.",
+  add: "Stretches the background and keeps the subjects in shape.",
 };
 
 interface FitControlsProps {

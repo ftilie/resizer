@@ -43,12 +43,19 @@ Safari can't write WebP files, so there the app uses Google's encoder
 ([jSquash](https://github.com/jamsinclair/jSquash)), which downloads only when needed.
 
 caire can't tell a plain suit from a plain wall, so on its own it squashes people.
-`wasm/subject.go` first looks for faces and for things that differ from the edges
-of the image. Seams then go around them, and when no space is left the rest is
-cropped. This is a guess from colors, so a subject that blends in can be missed.
+Its seams also show: they leave streaks, bend straight lines and put hard edges in a
+soft sky. With subject protection on, which is the default, the app works
+differently:
 
-To enlarge an image, caire inserts seams instead of removing them. The app picks
-this when the new size is larger than the original, and you can switch it.
+1. `wasm/subject.go` looks for faces and for things that differ from the edges of the
+   image. This is a guess from colors, so a subject that blends in can be missed.
+2. `wasm/stretch.go` keeps those in shape and spreads the change evenly over the
+   background. When it can't get any narrower, the rest is cropped.
+3. `app/lib/specks.ts` keeps stars and other small spots round.
+
+When the new size is larger than the original, the app adds space instead of removing
+it, and you can switch that. With subject protection off, caire's seams do all the
+work.
 
 Carving is slow: its time grows with the image area times the number of seams. The
 app scales the image to cover the target size (or to fit inside it when adding
@@ -65,6 +72,7 @@ app/
 │   ├── geometry.ts          Sizes, ratios and carving plans
 │   ├── imageProcessor.ts    Scaling, cropping, padding and encoding
 │   ├── caireIntegration.ts  Client for the caire worker
+│   ├── specks.ts            Finds small spots that must not be stretched
 │   ├── warp.ts              Applies seams to the full-size image
 │   ├── webp.ts              WebP encoder for browsers without one
 │   └── useResizer.ts        Keeps the preview in sync with the settings

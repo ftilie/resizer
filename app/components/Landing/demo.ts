@@ -23,7 +23,7 @@ export const SAMPLES: readonly Sample[] = [
   {
     name: "Night balloon",
     src: "/demo/night-balloon.webp",
-    carvedSrc: "/demo/night-balloon-content-aware.webp",
+    carvedSrc: "/demo/night-balloon-square.webp",
     width: 2000,
     height: 1200,
     alt: "Illustration of a red balloon and a sailboat under the moon",
@@ -31,7 +31,7 @@ export const SAMPLES: readonly Sample[] = [
   {
     name: "Yellow wall",
     src: "/demo/wall.webp",
-    carvedSrc: "/demo/wall-content-aware.webp",
+    carvedSrc: "/demo/wall-square.webp",
     width: 2400,
     height: 1600,
     alt: "A person walking along a bright yellow wall",
@@ -40,7 +40,7 @@ export const SAMPLES: readonly Sample[] = [
   {
     name: "Canoe",
     src: "/demo/canoe.webp",
-    carvedSrc: "/demo/canoe-content-aware.webp",
+    carvedSrc: "/demo/canoe-square.webp",
     width: 2400,
     height: 1596,
     alt: "Two people in a canoe on a green lake",
@@ -49,7 +49,7 @@ export const SAMPLES: readonly Sample[] = [
   {
     name: "Lighthouse",
     src: "/demo/lighthouse.webp",
-    carvedSrc: "/demo/lighthouse-content-aware.webp",
+    carvedSrc: "/demo/lighthouse-square.webp",
     width: 1600,
     height: 2391,
     alt: "A lighthouse at dusk",
@@ -58,7 +58,7 @@ export const SAMPLES: readonly Sample[] = [
   {
     name: "Puppy",
     src: "/demo/puppy.webp",
-    carvedSrc: "/demo/puppy-content-aware.webp",
+    carvedSrc: "/demo/puppy-square.webp",
     width: 2400,
     height: 1600,
     alt: "Two hands holding up a French bulldog puppy",

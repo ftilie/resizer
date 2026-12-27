@@ -51,8 +51,8 @@ async function carve({ source, settings }: Request, signal: AbortSignal, onProgr
   // caire is slow, so it picks the seams on a small copy.
   const small = readPixels(await scaleImage(bitmap, plan.small.scaled));
   const { seams, elapsed } = await findSeams(small, plan.small.target, settings.carve, { signal, onProgress });
-  // Very short runs mostly measure startup.
-  if (elapsed > 200) carveSpeed = plan.cost / elapsed;
+  // Very short runs mostly measure startup, and protecting subjects uses no seams.
+  if (elapsed > 200 && !seams.isEven) carveSpeed = plan.cost / elapsed;
   const full = readPixels(await scaleImage(bitmap, plan.scaled));
   return canvasFromPixels(await applySeams(full, size, seams, signal));
 }

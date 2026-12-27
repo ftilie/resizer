@@ -1,4 +1,5 @@
 import type { Size } from "./geometry";
+import { findSpecks, SPECK_REACH, type Speck } from "./specks";
 
 /**
  * Where each pixel of a carved image came from. Carving moves pixels along one
@@ -12,6 +13,8 @@ export interface SeamMap {
   length: number;
   /** Pixels per line before carving. */
   sourceLength: number;
+  /** Whether the background was stretched or squeezed evenly, without any seams. */
+  isEven?: boolean;
 }
 
 /** How long the page may be blocked at a time. */
@@ -30,32 +33,66 @@ export async function applySeams(source: ImageData, target: Size, seams: SeamMap
   const targetLength = isRows ? target.width : target.height;
   const lines = seams.from.length / seams.length;
   const scale = (sourceLength - targetLength) / (seams.sourceLength - seams.length);
-  const scaled = scaleShifts(seams, scale);
-  const shifts = scale === 1 ? scaled : smooth(scaled, seams.length, lines);
+  const shifts = seams.isEven
+    ? seams.from.map((from, i) => (from - (i % seams.length)) * scale)
+    : seamShifts(seams, scale, lines);
 
   // The nearest two entries of the map along the line, for each output pixel.
   const along = neighbors(targetLength, seams.length);
   const across = neighbors(isRows ? target.height : target.width, lines);
   const step = isRows ? 4 : source.width * 4;
 
+  const sourceAt = (position: number, line: number) => {
+    const a = along.first[position];
+    const b = along.second[position];
+    const t = along.weight[position];
+    const top = across.first[line] * seams.length;
+    const bottom = across.second[line] * seams.length;
+    const near = shifts[top + a] + (shifts[top + b] - shifts[top + a]) * t;
+    const far = shifts[bottom + a] + (shifts[bottom + b] - shifts[bottom + a]) * t;
+    return position + near + (far - near) * across.weight[line];
+  };
+
+  const rest = async () => {
+    await pause();
+    signal.throwIfAborted();
+  };
+
+  // Changing the shape of a speck shows, so only what is around it is changed.
+  const specks = seams.isEven ? placeSpecks(await findSpecks(source, rest), isRows, targetLength, sourceAt) : [];
+  const pull = new Float32Array(target.width);
+  const weight = new Float32Array(target.width);
+  let nextSpeck = 0;
+  let active: PlacedSpeck[] = [];
+
   let sliceStart = performance.now();
   for (let y = 0; y < target.height; y++) {
     if (performance.now() - sliceStart > SLICE_TIME) {
-      await pause();
-      signal.throwIfAborted();
+      await rest();
       sliceStart = performance.now();
     }
+
+    while (nextSpeck < specks.length && specks[nextSpeck].y - specks[nextSpeck].reach <= y) active.push(specks[nextSpeck++]);
+    active = active.filter((speck) => speck.y + speck.reach >= y);
+    if (active.length > 0) {
+      pull.fill(0);
+      weight.fill(0);
+      for (const speck of active) {
+        const end = Math.min(target.width - 1, Math.floor(speck.x + speck.reach));
+        for (let x = Math.max(0, Math.ceil(speck.x - speck.reach)); x <= end; x++) {
+          const strength = fade(Math.hypot(x - speck.x, y - speck.y), speck);
+          if (strength === 0) continue;
+          // Around its center, a speck is copied without stretching it.
+          const unstretched = speck.from + (isRows ? x - speck.x : y - speck.y);
+          pull[x] += strength * (unstretched - sourceAt(isRows ? x : y, isRows ? y : x));
+          weight[x] += strength;
+        }
+      }
+    }
+
     for (let x = 0; x < target.width; x++) {
-      const position = isRows ? x : y;
-      const line = isRows ? y : x;
-      const a = along.first[position];
-      const b = along.second[position];
-      const t = along.weight[position];
-      const top = across.first[line] * seams.length;
-      const bottom = across.second[line] * seams.length;
-      const near = shifts[top + a] + (shifts[top + b] - shifts[top + a]) * t;
-      const far = shifts[bottom + a] + (shifts[bottom + b] - shifts[bottom + a]) * t;
-      const from = position + near + (far - near) * across.weight[line];
+      let from = sourceAt(isRows ? x : y, isRows ? y : x);
+      if (active.length > 0 && weight[x] > 0) from += pull[x] / Math.max(1, weight[x]);
       const lineStart = isRows ? y * source.width * 4 : x * 4;
       sample(source.data, lineStart, step, sourceLength, from, out.data, (y * target.width + x) * 4);
     }
@@ -63,7 +100,47 @@ export async function applySeams(source: ImageData, target: Size, seams: SeamMap
   return out;
 }
 
+interface PlacedSpeck extends Speck {
+  /** Position of the center on its line in the source. */
+  from: number;
+  /** Distance at which it stops having an effect. */
+  reach: number;
+}
+
+/** Finds where specks end up, sorted by the first row they affect. */
+function placeSpecks(
+  specks: Speck[], isRows: boolean, length: number, sourceAt: (position: number, line: number) => number,
+): PlacedSpeck[] {
+  return specks
+    .map(({ x, y, radius }) => {
+      const from = isRows ? x : y;
+      const line = isRows ? y : x;
+      let low = 0;
+      let high = length - 1;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (sourceAt(middle, Math.round(line)) < from) low = middle + 1;
+        else high = middle;
+      }
+      const reach = radius * SPECK_REACH;
+      return { x: isRows ? low : x, y: isRows ? y : low, radius, from: sourceAt(low, Math.round(line)), reach };
+    })
+    .sort((a, b) => a.y - a.reach - (b.y - b.reach));
+}
+
+/** 1 on the speck, falling smoothly to 0 around it. */
+function fade(distance: number, { radius, reach }: PlacedSpeck): number {
+  const t = Math.min(1, Math.max(0, (reach - distance) / (reach - radius)));
+  return t * t * (3 - 2 * t);
+}
+
 /** How far each entry of the map moved, in pixels of the large image. */
+function seamShifts(seams: SeamMap, scale: number, lines: number): Float32Array {
+  const shifts = scaleShifts(seams, scale);
+  return scale === 1 ? shifts : smooth(shifts, seams.length, lines);
+}
+
+/** The same, in steps of whole pixels. */
 function scaleShifts({ from, length }: SeamMap, scale: number): Float32Array {
   const shifts = new Float32Array(from.length);
   for (let i = 0; i < from.length; i++) {

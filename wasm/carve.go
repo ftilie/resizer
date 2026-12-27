@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/draw"
 	"math"
-	"slices"
 
 	"github.com/esimov/caire"
 	cimage "github.com/esimov/caire/image"
@@ -16,8 +15,8 @@ import (
 type Options struct {
 	BlurRadius     int
 	SobelThreshold int
-	// ProtectSubjects keeps seams out of people, animals and other things that
-	// stand out, and crops what can't be removed around them.
+	// ProtectSubjects keeps people, animals and other things that stand out in
+	// shape. The background is stretched or squeezed instead of using seams.
 	ProtectSubjects bool
 }
 
@@ -30,14 +29,6 @@ type Options struct {
 const growthPerBatch = 0.06
 
 const (
-	// subjectCost makes a seam prefer any detour over crossing a subject.
-	subjectCost = 1000
-	// maxCrossing is the share of a seam that may run through a subject, which
-	// leaves room for stray marks.
-	maxCrossing = 0.01
-	// maxStretch is the same for added seams when there is a person. Cropping
-	// can't help there, and other subjects can take some stretching.
-	maxStretch = 0.1
 	// plainWeight is what a plain part of a subject counts for when cropping. The
 	// most detailed part counts for 1 more.
 	plainWeight = 0.1
@@ -108,52 +99,35 @@ func rotate90(weights []float32, w, h int) []float32 {
 	return out
 }
 
-// carveWidth removes or adds seams from top to bottom. subject holds the weight
+// carveWidth changes the width of img. subject holds the weight
 // of each pixel of img, or is nil when nothing is protected. isSideways tells that
 // the left of img is the top of the picture.
 func carveWidth(img *image.NRGBA, width int, subject []float32, isSideways bool, opts Options, onProgress func(done, total int)) (*seamMap, error) {
 	srcW, height := img.Bounds().Dx(), img.Bounds().Dy()
+	if width != srcW && subject != nil {
+		m, err := stretchWidth(img, width, subject, isSideways, opts)
+		if err == nil && onProgress != nil {
+			onProgress(1, 1)
+		}
+		return m, err
+	}
 	m := &seamMap{from: make([]float32, srcW*height), length: srcW}
 	for i := range m.from {
 		m.from[i] = float32(i % srcW)
 	}
 
-	newProcessor := func() *caire.Processor {
-		return &caire.Processor{
-			NewWidth:       width,
-			BlurRadius:     opts.BlurRadius,
-			SobelThreshold: opts.SobelThreshold,
-		}
-	}
-
-	hasFace := slices.Contains(subject, faceWeight)
-	p := newProcessor()
+	p := newProcessor(width, opts)
 	batch := max(1, int(float64(srcW)*growthPerBatch))
 	total := max(srcW-width, width-srcW)
 	for done := 0; done < total; done++ {
 		grow := width > srcW
 		if grow && done%batch == 0 {
 			// A new processor forgets the seams added so far.
-			p = newProcessor()
+			p = newProcessor(width, opts)
 		}
 		c := caire.NewCarver(m.length, height)
-		energy, err := c.ComputeSeams(p, img)
-		if err != nil {
+		if _, err := c.ComputeSeams(p, img); err != nil {
 			return nil, err
-		}
-		crossing := 0.0
-		if subject != nil {
-			crossing = avoid(c, energy, m, subject) / float64(height)
-		}
-		if grow && hasFace && crossing > maxStretch {
-			return nil, errNoSpace
-		}
-		if !grow && crossing > maxCrossing {
-			m = m.crop(width, energy, subject, isSideways)
-			if onProgress != nil {
-				onProgress(total, total)
-			}
-			return m, nil
 		}
 		seams := c.FindLowestEnergySeams(p)
 		if grow {
@@ -169,30 +143,13 @@ func carveWidth(img *image.NRGBA, width int, subject []float32, isSideways bool,
 	return m, nil
 }
 
-// avoid computes the seams again with a high cost for crossing the subject. It
-// returns how much subject the best seam still crosses.
-func avoid(c *caire.Carver, energy *image.NRGBA, m *seamMap, subject []float32) float64 {
-	w, srcW := c.Width, len(subject)/c.Height
-	for y := range c.Height {
-		line, weights := m.line(y), subject[y*srcW:(y+1)*srcW]
-		for x := range w {
-			cost := float64(energy.Pix[y*energy.Stride+x*4]) / 255
-			cost += subjectCost * float64(weights[int(line[x])])
-			if y > 0 {
-				above := c.Points[(y-1)*w : y*w]
-				cost += slices.Min(above[max(0, x-1):min(w, x+2)])
-			}
-			c.Points[y*w+x] = cost
-		}
-	}
-	// What is left after the detail of the image, at most 1 per pixel, is subject.
-	return slices.Min(c.Points[(c.Height-1)*w:]) / subjectCost
-}
-
 // crop cuts both ends off to get to length. It keeps as much as possible of the
 // subject, and of its detailed parts first, then centers it. With topFirst, the
 // start of the lines counts for more, because heads matter more than feet.
 func (m *seamMap) crop(length int, energy *image.NRGBA, subject []float32, topFirst bool) *seamMap {
+	if length == m.length {
+		return m
+	}
 	lines := len(m.from) / m.length
 	srcLength := len(subject) / lines
 	// sums[i] is the weight of the first i positions of all lines.
@@ -201,9 +158,10 @@ func (m *seamMap) crop(length int, energy *image.NRGBA, subject []float32, topFi
 	for i := range m.length {
 		var weight float64
 		for n := range lines {
-			value := float64(subject[n*srcLength+int(m.line(n)[i])])
+			from := int(m.line(n)[i])
+			value := float64(subject[n*srcLength+from])
 			if value < faceWeight {
-				value *= plainWeight + float64(energy.Pix[n*energy.Stride+i*4])/255
+				value *= plainWeight + float64(energy.Pix[n*energy.Stride+from*4])/255
 			}
 			weight += value
 		}
@@ -230,6 +188,16 @@ func (m *seamMap) crop(length int, energy *image.NRGBA, subject []float32, topFi
 		next.from = append(next.from, m.line(n)[start:start+length]...)
 	}
 	return next
+}
+
+func newProcessor(width int, opts Options) *caire.Processor {
+	return &caire.Processor{
+		NewWidth:       width,
+		BlurRadius:     opts.BlurRadius,
+		SobelThreshold: opts.SobelThreshold,
+		// caire draws on this mask and panics when it is nil.
+		DebugMask: image.NewNRGBA(image.Rect(0, 0, 1, 1)),
+	}
 }
 
 // apply repeats on the map what caire did to the image.

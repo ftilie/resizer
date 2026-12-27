@@ -169,12 +169,73 @@ func TestProtectedSubjectKeepsItsShape(t *testing.T) {
 	}
 	line := m.line(60)
 	for i := 1; i < len(line); i++ {
-		if line[i-1] >= 50 && line[i] != line[i-1]+1 {
+		if line[i-1] >= 50 && line[i] > line[i-1]+1.1 {
 			t.Fatalf("figure is squashed at %v", line[i])
 		}
 	}
-	if !slices.Contains(line, 50) || slices.Contains(line, 149) {
+	if line[0] >= 50 || line[len(line)-1] >= 140 {
 		t.Errorf("kept %v to %v, want the top of the figure", line[0], line[len(line)-1])
+	}
+}
+
+// Repeated seams would flatten parts of a slanted line, so it would look bent.
+func TestAddedBackgroundKeepsLinesStraight(t *testing.T) {
+	src := portrait(120, 150)
+	for x := range 120 {
+		for y := range 20 + x/4 {
+			src.SetNRGBA(x, y, color.NRGBA{170, 170, 160, 255})
+		}
+	}
+	opts := testOpts
+	opts.ProtectSubjects = true
+	m, err := carve(src, 200, 150, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Left of the figure, every step along the line has to be about as long.
+	line := m.line(30)
+	shortest, longest := float32(1), float32(0)
+	for i := 5; line[i] < 30; i++ {
+		step := line[i] - line[i-1]
+		shortest, longest = min(shortest, step), max(longest, step)
+	}
+	if longest > 1.3*shortest {
+		t.Errorf("background is stretched unevenly: steps from %v to %v", shortest, longest)
+	}
+	// The figure itself is not stretched.
+	line = m.line(140)
+	inside := 0
+	for _, from := range line {
+		if from >= 40 && from < 80 {
+			inside++
+		}
+	}
+	if inside < 39 || inside > 42 {
+		t.Errorf("figure is %d wide, want 40", inside)
+	}
+}
+
+// Removing one zone of a sky would turn its soft gradient into a hard edge.
+func TestRemovedBackgroundKeepsGradientsSoft(t *testing.T) {
+	src := portrait(120, 150)
+	for y := range 150 {
+		for x := range 120 {
+			if src.NRGBAAt(x, y).R > 100 {
+				src.SetNRGBA(x, y, color.NRGBA{120, 150, uint8(100 + y), 255})
+			}
+		}
+	}
+	opts := testOpts
+	opts.ProtectSubjects = true
+	m, err := carve(src, 120, 130, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := m.line(60)
+	for i := 1; i < len(line); i++ {
+		if step := line[i] - line[i-1]; step > 2.5 {
+			t.Fatalf("%v pixels are skipped at %d", step, i)
+		}
 	}
 }
 

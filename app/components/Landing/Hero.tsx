@@ -77,7 +77,9 @@ export function Hero({ onOpen, isLoading, error }: HeroProps) {
                 width={sample.width}
                 height={sample.height}
                 alt={sample.alt}
-                sizes="36rem"
+                // Phones hide this image, so they only need the smallest version.
+                sizes="(min-width: 64rem) 36rem, 1px"
+                loading={sample === SAMPLES[0] ? "eager" : "lazy"}
                 className="relative max-h-full w-auto rotate-2 rounded-3xl shadow-2xl ring-1 ring-border"
               />
             </div>
