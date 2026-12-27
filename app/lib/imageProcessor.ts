@@ -1,0 +1,165 @@
+import { blurPixels } from "./blur";
+import { containSize, type Size } from "./geometry";
+
+export type OutputFormat = "image/jpeg" | "image/png" | "image/webp";
+
+export interface OutputOptions {
+  format: OutputFormat;
+  /** 1 to 100. PNG ignores it. */
+  quality: number;
+  /** Shown behind transparent pixels in formats without transparency. */
+  background: string;
+}
+
+export const FORMATS: Record<OutputFormat, { label: string; extension: string }> = {
+  "image/jpeg": { label: "JPG", extension: "jpg" },
+  "image/png": { label: "PNG", extension: "png" },
+  "image/webp": { label: "WebP", extension: "webp" },
+};
+
+function createCanvas({ width, height }: Size) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("This image is too large for your browser. Try a smaller size.");
+  context.imageSmoothingQuality = "high";
+  return { canvas, context };
+}
+
+/** Decodes a file, applying its EXIF rotation. */
+export async function decodeImage(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    throw new Error("Your browser can't open this image. Try a JPG, PNG or WebP file.");
+  }
+}
+
+/**
+ * Scales the source, or a centered region of it, in halving steps. That avoids
+ * aliasing on large reductions.
+ */
+export function scaleImage(source: ImageBitmap, target: Size, region: Size = source): HTMLCanvasElement {
+  let current: ImageBitmap | HTMLCanvasElement = source;
+  let next = region;
+  do {
+    const { width, height } = next;
+    next = {
+      width: Math.max(target.width, Math.ceil(width / 2)),
+      height: Math.max(target.height, Math.ceil(height / 2)),
+    };
+    const { canvas, context } = createCanvas(next);
+    const left = (current.width - width) / 2;
+    const top = (current.height - height) / 2;
+    context.drawImage(current, left, top, width, height, 0, 0, next.width, next.height);
+    current = canvas;
+  } while (next.width > target.width || next.height > target.height);
+  return current as HTMLCanvasElement;
+}
+
+function placeCentered(image: HTMLCanvasElement, target: Size, background?: string): HTMLCanvasElement {
+  const { canvas, context } = createCanvas(target);
+  if (background) {
+    context.fillStyle = background;
+    context.fillRect(0, 0, target.width, target.height);
+  }
+  context.drawImage(
+    image,
+    Math.round((target.width - image.width) / 2),
+    Math.round((target.height - image.height) / 2),
+  );
+  return canvas;
+}
+
+/** Fills the frame and cuts off what does not fit. */
+export function cropToFrame(source: ImageBitmap, target: Size): HTMLCanvasElement {
+  const scale = Math.max(target.width / source.width, target.height / source.height);
+  return scaleImage(source, target, { width: target.width / scale, height: target.height / scale });
+}
+
+/** Shows the whole image and fills the rest with a color. */
+export function padToFrame(source: ImageBitmap, target: Size, background: string): HTMLCanvasElement {
+  return placeCentered(scaleImage(source, containSize(source, target)), target, background);
+}
+
+/** The blur hides detail, so the backdrop is made at this size and scaled up. */
+const BACKDROP_SIDE = 320;
+
+/**
+ * Shows the whole image over a zoomed-in, blurred copy of itself.
+ * Strength runs from 1 to 100.
+ */
+export function padWithBlur(source: ImageBitmap, target: Size, strength: number, background: string): HTMLCanvasElement {
+  const scale = Math.min(1, BACKDROP_SIDE / Math.max(target.width, target.height));
+  const small = {
+    width: Math.max(1, Math.round(target.width * scale)),
+    height: Math.max(1, Math.round(target.height * scale)),
+  };
+  // The blur needs opaque pixels, so transparent images get the background color.
+  const pixels = readPixels(placeCentered(cropToFrame(source, small), small, background));
+  const radius = Math.max(1, Math.round((strength / 1000) * Math.max(small.width, small.height)));
+  blurPixels(pixels.data, small.width, small.height, radius);
+
+  const { canvas, context } = createCanvas(target);
+  context.drawImage(canvasFromPixels(pixels), 0, 0, target.width, target.height);
+  const image = scaleImage(source, containSize(source, target));
+  context.drawImage(image, Math.round((target.width - image.width) / 2), Math.round((target.height - image.height) / 2));
+  return canvas;
+}
+
+export function readPixels(canvas: HTMLCanvasElement): ImageData {
+  return canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+export function canvasFromPixels(pixels: ImageData): HTMLCanvasElement {
+  const { canvas, context } = createCanvas(pixels);
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+export async function encodeImage(image: HTMLCanvasElement, options: OutputOptions): Promise<Blob> {
+  const { format, quality, background } = options;
+  // JPG has no transparency, and browsers would fill it with black.
+  const canvas = format === "image/jpeg" ? placeCentered(image, image, background) : image;
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, quality / 100));
+  if (!blob) throw new Error("Your browser couldn't create the file. Try a smaller size.");
+  // Browsers fall back to PNG without an error when they can't write a format.
+  if (blob.type !== format) throw new Error(`Your browser can't save ${FORMATS[format].label} files. Pick another format.`);
+  return blob;
+}
+
+export function outputName(original: string, size: Size, format: OutputFormat): string {
+  const base = original.replace(/\.[^.]+$/, "") || "image";
+  return `${base}-${size.width}x${size.height}.${FORMATS[format].extension}`;
+}
+
+/** Phones offer "Save Image" in the share sheet, which downloads can't do. */
+export function canShareFiles(): boolean {
+  return (
+    matchMedia("(pointer: coarse)").matches &&
+    typeof navigator.canShare === "function" &&
+    navigator.canShare({ files: [new File([""], "image.png", { type: "image/png" })] })
+  );
+}
+
+/** Resolves to false when the user closes the share sheet. */
+export async function shareFile(blob: Blob, name: string): Promise<boolean> {
+  try {
+    await navigator.share({ files: [new File([blob], name, { type: blob.type })] });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") return false;
+    saveFile(blob, name);
+  }
+  return true;
+}
+
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  // Safari still reads the URL after click() returns.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

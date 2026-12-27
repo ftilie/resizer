@@ -1,0 +1,20 @@
+@layer reset, theme, base, astryx-base, astryx-theme, mui, components, utilities;
+
+@import "@astryxdesign/theme-neutral/fonts.css";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+@import "@astryxdesign/core/tailwind-theme.css";
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  --color-ink: #121214;
+  --color-brand: #e5232f;
+  --color-brand-bright: #ff4450;
+  --color-brand-deep: #b80f2a;
+}
+
+@custom-variant wide (@media (width >= 64rem) or ((orientation: landscape) and (width >= 40rem)));
+@custom-variant stacked (@media not ((width >= 64rem) or ((orientation: landscape) and (width >= 40rem))));
